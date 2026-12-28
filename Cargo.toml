@@ -3,36 +3,39 @@ name = "cosmic-app-library"
 version = "1.12.0"
 authors = ["Ashley Wulber <ashley@system76.com>"]
 edition = "2024"
-rust-version = "1.93"
+rust-version = "1.100"
 
 [features]
 default = ["wgpu"]
-wgpu = ["libcosmic/wgpu"]
+# Kept so existing build scripts still work; GPUI picks its own renderer.
+wgpu = []
+
+[profile.release]
+lto = "thin"
 
 [build-dependencies]
 xdgen = "0.1.0"
 
 [dependencies]
-zbus = "6.2.1"
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+cosmic-config = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
+    "macro",
+] }
+# These two live in cosmic-epoch-gpui, so build from that checkout.
+cosmic-gpui = { path = "../cosmic-gpui", features = ["single-instance"] }
 cosmic-launch = { git = "https://github.com/pop-os/libcosmic", features = [
     "systemd",
     "tokio",
 ] }
-libcosmic = { git = "https://github.com/pop-os/libcosmic", features = [
-    "dbus-config",
-    "desktop",
-    "winit",
-    "wayland",
-    "tokio",
-    "single-instance",
-    "xdg-portal",
-] }
-tokio = { version = "1.54.1", features = ["sync", "rt", "process"] }
-sctk = { package = "smithay-client-toolkit", version = "0.20.0" }
-pretty_env_logger = "0.5"
-log = "0.4"
+cosmic-services = { path = "../cosmic-services", features = ["applications"] }
 futures = "0.3.31"
-# Application i18n
+gpui = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "97b6cb80474768c4e098fa411044273af9f16a40" }
+gpui_platform = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "97b6cb80474768c4e098fa411044273af9f16a40", features = [
+    "font-kit",
+    "wayland",
+    "x11",
+] }
 i18n-embed = { version = "0.16", features = [
     "fluent-system",
     "desktop-requester",
@@ -41,24 +44,13 @@ i18n-embed-fl = "0.10"
 rust-embed = "8.9"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
-ron = "0.12"
-notify = "*"
-anyhow = "1.0"
-itertools = "0.15.0"
-url = "2.5"
-nix = "0.31.3"
-clap = { version = "4.5", features = ["derive"] }
-cosmic-app-list-config = { git = "https://github.com/pop-os/cosmic-applets" }
-
-[profile.release]
-lto = "thin"
-
-#[patch."https://github.com/pop-os/libcosmic/"]
-#cosmic-config = { git = "https://github.com/pop-os/libcosmic//", branch = "launch" }
-#cosmic-launch = { git = "https://github.com/pop-os/libcosmic//", branch = "launch" }
-#cosmic-theme = { git = "https://github.com/pop-os/libcosmic//", branch = "launch" }
-#libcosmic = { git = "https://github.com/pop-os/libcosmic//", branch = "launch" }
-# cosmic-config = { path = "../libcosmic/cosmic-config/" }
-# cosmic-launch = { path = "../libcosmic/cosmic-launch/" }
-# cosmic-theme = { path = "../libcosmic/cosmic-theme/" }
-# libcosmic = { path = "../libcosmic/" }
+tokio = { version = "1.54", features = ["rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.22", default-features = false, features = [
+    "std",
+    "fmt",
+    "env-filter",
+    # Carries GPUI's `log` records, including window errors.
+    "tracing-log",
+] }
+zbus = { version = "6", default-features = false, features = ["tokio"] }
