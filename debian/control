@@ -9,6 +9,8 @@ Build-Depends:
   just,
   pkg-config,
   libxkbcommon-dev,
+  libfontconfig-dev,
+  libxkbcommon-x11-dev,
   libwayland-dev,
 Standards-Version: 4.3.0
 Homepage: https://github.com/pop-os/cosmic-app-library

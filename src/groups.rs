@@ -1,10 +1,7 @@
-use crate::config::APP_ID;
 use crate::fl;
-use cosmic::cosmic_config::cosmic_config_derive::CosmicConfigEntry;
-use cosmic::cosmic_config::{
-    CosmicConfigEntry, {self},
-};
-use cosmic::desktop::DesktopEntryData;
+use cosmic_config::cosmic_config_derive::CosmicConfigEntry;
+use cosmic_config::{self, CosmicConfigEntry};
+use cosmic_services::applications::Application;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
 use std::vec;
@@ -37,32 +34,6 @@ impl Default for FilterType {
     }
 }
 
-impl Ord for FilterType {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        match (self, other) {
-            (FilterType::AppIds(_), FilterType::AppIds(_)) => std::cmp::Ordering::Equal,
-            (FilterType::None, FilterType::None) => std::cmp::Ordering::Equal,
-            (FilterType::Categories { .. }, FilterType::Categories { .. }) => {
-                std::cmp::Ordering::Equal
-            }
-            (FilterType::Categories { .. } | FilterType::None, FilterType::AppIds(_)) => {
-                std::cmp::Ordering::Less
-            }
-            (FilterType::AppIds(_), FilterType::Categories { .. } | FilterType::None) => {
-                std::cmp::Ordering::Greater
-            }
-            (FilterType::Categories { .. }, FilterType::None) => std::cmp::Ordering::Greater,
-            (FilterType::None, FilterType::Categories { .. }) => std::cmp::Ordering::Less,
-        }
-    }
-}
-
-impl PartialOrd for FilterType {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 // Object holding the state
 #[derive(Default, Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AppGroup {
@@ -72,44 +43,13 @@ pub struct AppGroup {
     // pub popup: bool,
 }
 
-impl PartialOrd for AppGroup {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for AppGroup {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        match (&self.filter, &other.filter) {
-            (FilterType::AppIds(_), FilterType::AppIds(_)) => {
-                self.name.to_lowercase().cmp(&other.name.to_lowercase())
-            }
-            (FilterType::Categories { categories, .. }, FilterType::AppIds(_)) => {
-                if let Some(cat_name) = categories.first() {
-                    cat_name.to_lowercase().cmp(&other.name.to_lowercase())
-                } else {
-                    self.name.to_lowercase().cmp(&other.name.to_lowercase())
-                }
-            }
-            (FilterType::AppIds(_), FilterType::Categories { categories, .. }) => {
-                if let Some(other_name) = categories.first() {
-                    self.name.to_lowercase().cmp(&other_name.to_lowercase())
-                } else {
-                    self.name.to_lowercase().cmp(&other.name.to_lowercase())
-                }
-            }
-            (a, b) => a.cmp(b),
-        }
-    }
-}
-
 impl AppGroup {
     pub fn filtered(
         &self,
         input_value: &str,
         exceptions: &[Self],
-        all_entries: &[Arc<DesktopEntryData>],
-    ) -> Vec<Arc<DesktopEntryData>> {
+        all_entries: &[Arc<Application>],
+    ) -> Vec<Arc<Application>> {
         all_entries
             .iter()
             .filter(|de| {
@@ -129,7 +69,7 @@ impl AppGroup {
             .collect()
     }
 
-    fn matches(&self, entry: &DesktopEntryData) -> bool {
+    fn matches(&self, entry: &Application) -> bool {
         match &self.filter {
             FilterType::AppIds(names) => names.iter().any(|id| id == &entry.id),
             FilterType::Categories {
@@ -166,19 +106,12 @@ impl AppGroup {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, CosmicConfigEntry)]
+#[version = 1]
 pub struct AppLibraryConfig {
     pub(crate) groups: Vec<AppGroup>,
 }
 
 impl AppLibraryConfig {
-    pub fn version() -> u64 {
-        1
-    }
-
-    pub fn helper() -> Option<cosmic_config::Config> {
-        cosmic_config::Config::new(APP_ID, Self::version()).ok()
-    }
-
     pub fn home() -> &'static AppGroup {
         &HOME
     }
@@ -189,6 +122,14 @@ impl AppLibraryConfig {
             icon: "folder-symbolic".to_string(),
             filter: FilterType::AppIds(Vec::new()),
         });
+    }
+
+    /// Moves a group to where another is now.
+    pub fn reorder(&mut self, from: usize, to: usize) {
+        if from < self.groups.len() && to < self.groups.len() {
+            let group = self.groups.remove(from);
+            self.groups.insert(to, group);
+        }
     }
 
     pub fn remove(&mut self, i: usize) {
@@ -261,8 +202,8 @@ impl AppLibraryConfig {
         &self,
         group: Option<usize>,
         input_value: &str,
-        entries: &[Arc<DesktopEntryData>],
-    ) -> Vec<Arc<DesktopEntryData>> {
+        entries: &[Arc<Application>],
+    ) -> Vec<Arc<Application>> {
         match group {
             None => HOME.filtered(input_value, &self.groups, entries),
             Some(i) => self
